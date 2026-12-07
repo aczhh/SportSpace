@@ -8,15 +8,15 @@
 
 class AdminController
 {
-    private ?PDO     $pdo;
-    private ?Booking $modelBooking;
-    private ?Court   $modelLapangan;
+    private PDO     $pdo;
+    private Booking $modelBooking;
+    private Court   $modelLapangan;
 
-    public function __construct(?PDO $pdo)
+    public function __construct(PDO $pdo)
     {
         $this->pdo           = $pdo;
-        $this->modelBooking  = $pdo ? new Booking($pdo) : null;
-        $this->modelLapangan = $pdo ? new Court($pdo)   : null;
+        $this->modelBooking  = new Booking($pdo);
+        $this->modelLapangan = new Court($pdo);
     }
 
     // -----------------------------------------
@@ -27,24 +27,11 @@ class AdminController
     {
         $this->wajibAdmin();
 
-        if ($this->modelBooking) {
-            $jumlahLapangan    = $this->modelLapangan->hitungTotal();
-            $jumlahBooking     = $this->modelBooking->hitungTotal();
-            $bookingPerStatus  = $this->modelBooking->hitungPerStatus();
-            $lapanganTerbaru   = $this->modelLapangan->ambilSemua();
-            $bookingTerbaru    = $this->modelBooking->ambilTerbaru(8);
-        } else {
-            $semuaBooking      = $_SESSION['dummy_bookings'] ?? [];
-            $jumlahLapangan    = count($_SESSION['dummy_courts'] ?? []);
-            $jumlahBooking     = count($semuaBooking);
-            $bookingPerStatus  = ['pending' => 0, 'confirmed' => 0, 'cancelled' => 0];
-            foreach ($semuaBooking as $b) {
-                $st = $b['status'] ?? 'pending';
-                $bookingPerStatus[$st] = ($bookingPerStatus[$st] ?? 0) + 1;
-            }
-            $lapanganTerbaru   = $_SESSION['dummy_courts']   ?? [];
-            $bookingTerbaru    = array_slice($semuaBooking, 0, 8);
-        }
+        $jumlahLapangan   = $this->modelLapangan->hitungTotal();
+        $jumlahBooking    = $this->modelBooking->hitungTotal();
+        $bookingPerStatus = $this->modelBooking->hitungPerStatus();
+        $lapanganTerbaru  = $this->modelLapangan->ambilSemua();
+        $bookingTerbaru   = $this->modelBooking->ambilTerbaru(8);
 
         require __DIR__ . '/../../views/admin/dashboard.php';
     }
@@ -57,11 +44,7 @@ class AdminController
     {
         $this->wajibAdmin();
 
-        if ($this->modelBooking) {
-            $daftarBooking = $this->modelBooking->ambilSemua();
-        } else {
-            $daftarBooking = $_SESSION['dummy_bookings'] ?? [];
-        }
+        $daftarBooking = $this->modelBooking->ambilSemua();
 
         $sukses = $_SESSION['sukses_admin'] ?? null;
         unset($_SESSION['sukses_admin']);
@@ -82,18 +65,7 @@ class AdminController
         $statusValid = ['pending', 'confirmed', 'cancelled'];
 
         if ($booking_id > 0 && in_array($status, $statusValid)) {
-            if ($this->modelBooking) {
-                $this->modelBooking->updateStatus($booking_id, $status);
-            } else {
-                // Update status di session dummy
-                foreach ($_SESSION['dummy_bookings'] as &$booking) {
-                    if ((int)$booking['id'] === $booking_id) {
-                        $booking['status'] = $status;
-                        break;
-                    }
-                }
-                unset($booking); // putus referensi
-            }
+            $this->modelBooking->updateStatus($booking_id, $status);
             $_SESSION['sukses_admin'] = 'Status booking #' . $booking_id . ' berhasil diubah ke "' . $status . '".';
         }
 
@@ -109,9 +81,7 @@ class AdminController
     {
         $this->wajibAdmin();
 
-        $daftarLapangan = $this->modelLapangan
-            ? $this->modelLapangan->ambilSemua()
-            : ($_SESSION['dummy_courts'] ?? []);
+        $daftarLapangan = $this->modelLapangan->ambilSemua();
 
         $sukses = $_SESSION['sukses_admin'] ?? null;
         $error  = $_SESSION['error_admin']  ?? null;
@@ -153,36 +123,19 @@ class AdminController
         }
         $image = $namaFile ?: 'court.jpg';
 
-        if ($this->modelLapangan) {
-            $berhasil = $this->modelLapangan->buat([
-                'name'          => $name,
-                'sport_type'    => $sport_type,
-                'description'   => $description,
-                'facilities'    => $facilities,
-                'price_per_hour'=> (float) $price_per_hour,
-                'image'         => $image,
-            ]);
+        $berhasil = $this->modelLapangan->buat([
+            'name'          => $name,
+            'sport_type'    => $sport_type,
+            'description'   => $description,
+            'facilities'    => $facilities,
+            'price_per_hour'=> (float) $price_per_hour,
+            'image'         => $image,
+        ]);
 
-            if ($berhasil) {
-                $_SESSION['sukses_admin'] = 'Lapangan "' . $name . '" berhasil ditambahkan.';
-            } else {
-                $_SESSION['error_admin'] = 'Gagal menyimpan lapangan. Coba lagi.';
-            }
-        } else {
-            // Mode testing: simpan ke session dummy
-            $semuaCourt   = $_SESSION['dummy_courts'] ?? [];
-            $semuaCourt[] = [
-                'id'            => count($semuaCourt) + 1,
-                'name'          => $name,
-                'sport_type'    => $sport_type,
-                'description'   => $description,
-                'facilities'    => $facilities,
-                'price_per_hour'=> (float) $price_per_hour,
-                'image'         => $image,
-                'created_at'    => date('Y-m-d H:i:s'),
-            ];
-            $_SESSION['dummy_courts'] = $semuaCourt;
+        if ($berhasil) {
             $_SESSION['sukses_admin'] = 'Lapangan "' . $name . '" berhasil ditambahkan.';
+        } else {
+            $_SESSION['error_admin'] = 'Gagal menyimpan lapangan. Coba lagi.';
         }
 
         header('Location: /admin/courts');
@@ -230,36 +183,19 @@ class AdminController
         // Jika tidak ada file baru, pakai gambar lama
         $image = $namaFile ?: ($imageExisting ?: 'court.jpg');
 
-        if ($this->modelLapangan) {
-            $berhasil = $this->modelLapangan->update($id, [
-                'name'          => $name,
-                'sport_type'    => $sport_type,
-                'description'   => $description,
-                'facilities'    => $facilities,
-                'price_per_hour'=> (float) $price_per_hour,
-                'image'         => $image,
-            ]);
+        $berhasil = $this->modelLapangan->update($id, [
+            'name'          => $name,
+            'sport_type'    => $sport_type,
+            'description'   => $description,
+            'facilities'    => $facilities,
+            'price_per_hour'=> (float) $price_per_hour,
+            'image'         => $image,
+        ]);
 
-            if ($berhasil) {
-                $_SESSION['sukses_admin'] = 'Lapangan "' . $name . '" berhasil diperbarui.';
-            } else {
-                $_SESSION['error_admin'] = 'Gagal memperbarui lapangan. Coba lagi.';
-            }
-        } else {
-            // Mode testing: update di session dummy
-            foreach ($_SESSION['dummy_courts'] as &$court) {
-                if ((int)$court['id'] === $id) {
-                    $court['name']          = $name;
-                    $court['sport_type']    = $sport_type;
-                    $court['description']   = $description;
-                    $court['facilities']    = $facilities;
-                    $court['price_per_hour']= (float) $price_per_hour;
-                    $court['image']         = $image;
-                    break;
-                }
-            }
-            unset($court); // putus referensi
+        if ($berhasil) {
             $_SESSION['sukses_admin'] = 'Lapangan "' . $name . '" berhasil diperbarui.';
+        } else {
+            $_SESSION['error_admin'] = 'Gagal memperbarui lapangan. Coba lagi.';
         }
 
         header('Location: /admin/courts');
@@ -282,14 +218,7 @@ class AdminController
             exit;
         }
 
-        if ($this->modelLapangan) {
-            $this->modelLapangan->hapus($id);
-        } else {
-            // Mode testing: hapus dari session dummy
-            $_SESSION['dummy_courts'] = array_values(
-                array_filter($_SESSION['dummy_courts'] ?? [], fn($c) => (int)$c['id'] !== $id)
-            );
-        }
+        $this->modelLapangan->hapus($id);
 
         $_SESSION['sukses_admin'] = 'Lapangan berhasil dihapus.';
         header('Location: /admin/courts');
@@ -308,11 +237,7 @@ class AdminController
         return null;
     }
 
-    // -----------------------------------------
-    // HELPER: proses upload gambar lapangan
-    // Mengembalikan nama file jika berhasil,
-    // null jika tidak ada file, atau 'ERROR:...' jika gagal
-    // -----------------------------------------
+   
     private function prosesUploadGambar(): ?string
     {
         // Tidak ada file yang diunggah

@@ -1,15 +1,9 @@
 <?php
 
-// =============================================
-// KONFIGURASI KONEKSI DATABASE
-// Ubah host, nama_db, user, password
-// sesuai pengaturan MySQL di komputer kalian
-// =============================================
-
 $host     = 'localhost';
 $nama_db  = 'sportspace_db';
 $user     = 'root';
-$password = ''; // Sesuaikan dengan password Laragon/MySQL kamu
+$password = ''; 
 $charset  = 'utf8mb4';
 
 $dsn = "mysql:host={$host};dbname={$nama_db};charset={$charset}";
