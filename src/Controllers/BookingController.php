@@ -7,15 +7,15 @@
 
 class BookingController
 {
-    private ?PDO     $pdo;
-    private ?Booking $modelBooking;
-    private ?Court   $modelLapangan;
+    private PDO     $pdo;
+    private Booking $modelBooking;
+    private Court   $modelLapangan;
 
-    public function __construct(?PDO $pdo)
+    public function __construct(PDO $pdo)
     {
         $this->pdo           = $pdo;
-        $this->modelBooking  = $pdo ? new Booking($pdo)  : null;
-        $this->modelLapangan = $pdo ? new Court($pdo)    : null;
+        $this->modelBooking  = new Booking($pdo);
+        $this->modelLapangan = new Court($pdo);
     }
 
     // -----------------------------------------
@@ -27,7 +27,7 @@ class BookingController
         $this->wajibLogin();
 
         $court_id = (int) ($_GET['court_id'] ?? 0);
-        $lapangan = $this->ambilLapangan($court_id);
+        $lapangan = $this->modelLapangan->ambilById($court_id);
 
         if (!$lapangan) {
             header('Location: /courts');
@@ -62,7 +62,7 @@ class BookingController
             exit;
         }
 
-        $lapangan = $this->ambilLapangan($court_id);
+        $lapangan = $this->modelLapangan->ambilById($court_id);
         if (!$lapangan) {
             $_SESSION['error_booking'] = 'Lapangan tidak ditemukan.';
             header('Location: /courts');
@@ -72,51 +72,27 @@ class BookingController
         // Hitung total harga: harga per jam × durasi
         $total_harga = $lapangan['price_per_hour'] * $durasi;
 
-        if ($this->modelBooking) {
-            // ── Mode production: pakai database ──
-            $bentrok = $this->modelBooking->adaBentrok($court_id, $tanggal, $jam_mulai, $durasi);
-            if ($bentrok) {
-                $_SESSION['error_booking'] = 'Jadwal sudah dipesan. Silakan pilih waktu lain.';
-                header("Location: /booking?court_id={$court_id}");
-                exit;
-            }
+        // Cek bentrok jadwal
+        $bentrok = $this->modelBooking->adaBentrok($court_id, $tanggal, $jam_mulai, $durasi);
+        if ($bentrok) {
+            $_SESSION['error_booking'] = 'Jadwal sudah dipesan. Silakan pilih waktu lain.';
+            header("Location: /booking?court_id={$court_id}");
+            exit;
+        }
 
-            $berhasil = $this->modelBooking->buat([
-                'user_id'      => $user_id,
-                'court_id'     => $court_id,
-                'booking_date' => $tanggal,
-                'start_time'   => $jam_mulai,
-                'duration'     => $durasi,
-                'total_price'  => $total_harga,
-            ]);
+        $berhasil = $this->modelBooking->buat([
+            'user_id'      => $user_id,
+            'court_id'     => $court_id,
+            'booking_date' => $tanggal,
+            'start_time'   => $jam_mulai,
+            'duration'     => $durasi,
+            'total_price'  => $total_harga,
+        ]);
 
-            if (!$berhasil) {
-                $_SESSION['error_booking'] = 'Terjadi kesalahan, coba lagi.';
-                header("Location: /booking?court_id={$court_id}");
-                exit;
-            }
-
-        } else {
-            // ── Mode testing: simpan ke session ──
-            if (!isset($_SESSION['dummy_bookings'])) {
-                $_SESSION['dummy_bookings'] = [];
-            }
-
-            $bookingBaru = [
-                'id'            => count($_SESSION['dummy_bookings']) + 1,
-                'nama_customer' => $_SESSION['user']['name'] ?? 'Tester',
-                'nama_lapangan' => $lapangan['name'],
-                'jenis_olahraga'=> $lapangan['sport_type'],
-                'booking_date'  => $tanggal,
-                'start_time'    => $jam_mulai . ':00',
-                'duration'      => $durasi,
-                'total_price'   => $total_harga,
-                'status'        => 'pending',
-                'created_at'    => date('Y-m-d H:i:s'),
-            ];
-
-            // Taruh di paling atas (terbaru dulu)
-            array_unshift($_SESSION['dummy_bookings'], $bookingBaru);
+        if (!$berhasil) {
+            $_SESSION['error_booking'] = 'Terjadi kesalahan, coba lagi.';
+            header("Location: /booking?court_id={$court_id}");
+            exit;
         }
 
         $_SESSION['sukses_booking'] = 'Booking berhasil! Pesananmu sudah tersimpan.';
@@ -132,27 +108,12 @@ class BookingController
     {
         $this->wajibLogin();
 
-        if ($this->modelBooking) {
-            $daftarBooking = $this->modelBooking->ambilMilikCustomer((int)$_SESSION['user']['id']);
-        } else {
-            $daftarBooking = $_SESSION['dummy_bookings'] ?? [];
-        }
+        $daftarBooking = $this->modelBooking->ambilMilikCustomer((int)$_SESSION['user']['id']);
 
         $sukses = $_SESSION['sukses_booking'] ?? null;
         unset($_SESSION['sukses_booking']);
 
         require __DIR__ . '/../../views/customer/my-bookings.php';
-    }
-
-    // -----------------------------------------
-    // HELPER: ambil lapangan dari DB atau dummy session
-    // -----------------------------------------
-    private function ambilLapangan(int $id): ?array
-    {
-        if ($this->modelLapangan) {
-            return $this->modelLapangan->ambilById($id);
-        }
-        return CourtController::cariDummyById($id);
     }
 
     // -----------------------------------------
@@ -169,7 +130,7 @@ class BookingController
     }
 
     // -----------------------------------------
-    // HELPER: wajib login (bypass jika sudah ada session)
+    // HELPER: wajib login
     // -----------------------------------------
     private function wajibLogin(): void
     {

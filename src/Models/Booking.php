@@ -124,8 +124,6 @@ class Booking
             return (int) $stmt->fetchColumn() > 0;
 
         } catch (\Exception $e) {
-            // Kalau DB tidak support query ini (misal SQLite saat testing),
-            // anggap tidak ada bentrok agar booking tetap bisa diproses
             return false;
         }
     }

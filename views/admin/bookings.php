@@ -1,5 +1,5 @@
 <?php
-// Ambil data yang dikirim controller
+
 $daftarBooking = $daftarBooking ?? [];
 $sukses        = $sukses        ?? null;
 
